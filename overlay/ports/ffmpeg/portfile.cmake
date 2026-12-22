@@ -164,6 +164,7 @@ elseif(VCPKG_TARGET_IS_IOS)
     # The AVFoundation/CoreImage/VideoToolbox codec implementations are distributed by Apple to the end users.
     # The distribution requires patent licensing, and we can reasonably assume Apple fulfills this obligation.
     # This FFmpeg build only invokes the licensed codec implementations provided by Apple.
+    string(APPEND OPTIONS " --target-os=darwin")
     string(APPEND OPTIONS "  --enable-audiotoolbox --enable-avfoundation --enable-coreimage --enable-videotoolbox")
 elseif(VCPKG_CMAKE_SYSTEM_NAME STREQUAL "Android")
     string(APPEND OPTIONS " --target-os=android --enable-jni --enable-mediacodec")
