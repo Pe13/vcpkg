@@ -41,7 +41,7 @@ if(VCPKG_TARGET_IS_ANDROID)
 endif()
 
 if(VCPKG_TARGET_IS_IOS)
-    list(APPEND ${PORT}_PATCHES ios-entrypoint-headers.patch ios-16.patch)
+    list(APPEND ${PORT}_PATCHES ios-entrypoint-headers.patch ios-16.patch ios-key-release.patch)
 endif()
 
 if("shared-mime-info" IN_LIST FEATURES)

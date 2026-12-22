@@ -1,0 +1,20 @@
+Fix a crash when a key press closes a window on iOS
+
+UIKit sends the release of a key to the view that got the press, also when the
+window of that view has been destroyed in the meantime. For example, pressing
+Escape on a hardware keyboard to close a dialog crashed the app.
+
+--- a/src/plugins/platforms/ios/quiview.mm
++++ b/src/plugins/platforms/ios/quiview.mm
+@@ -779,6 +779,11 @@
+         if (imEnabled && ![self isControlKey:Qt::Key(key)])
+             continue;
+ 
++        // The window may be gone since the key was pressed, e.g. when Escape closes
++        // a dialog. UIKit still sends the release to the view.
++        if (!self.platformWindow)
++            break;
++
+         bool keyHandled = QWindowSystemInterface::handleKeyEvent(
+                     self.platformWindow->window(), type, key, qtModifiers, text);
+         eventHandled = eventHandled || keyHandled;
