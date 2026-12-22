@@ -97,7 +97,12 @@
           "name": "qtapplicationmanager",
           "platform": "!ios"
         },
-        "qtsvg",
+        {
+          "name": "qtsvg",
+          "features": [
+            "widgets"
+          ]
+        },
         "qttranslations",
         {
           "name": "qtkeychain-qt6",
