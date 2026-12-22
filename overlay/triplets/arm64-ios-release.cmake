@@ -11,6 +11,9 @@ if(PORT STREQUAL "mp3lame")
     # Its config.sub is too old to know iOS. The name must also differ from any
     # build machine, or configure tries to run iOS programs.
     set(VCPKG_MAKE_BUILD_TRIPLET "--host=arm-apple-darwin")
+elseif(PORT STREQUAL "icu")
+    # Its configure only knows Apple platforms as darwin
+    set(VCPKG_MAKE_CONFIGURE_OPTIONS "icu_cv_host_frag=mh-darwin")
 elseif(PORT MATCHES "^(serd|sord|sratom)$")
     # Otherwise built when the host happens to have doxygen, which then fails
     set(VCPKG_MESON_CONFIGURE_OPTIONS "-Ddocs=disabled")
