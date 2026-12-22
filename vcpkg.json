@@ -151,10 +151,7 @@
       "platform": "ios"
     },
     "fftw3",
-    {
-      "name": "gtest",
-      "platform": "!ios"
-    },
+    "gtest",
     {
       "name": "hidapi",
       "$comment": "iOS has no public API for HID devices",
