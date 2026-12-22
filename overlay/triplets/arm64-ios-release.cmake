@@ -17,6 +17,9 @@ elseif(PORT STREQUAL "icu")
 elseif(PORT MATCHES "^(serd|sord|sratom)$")
     # Otherwise built when the host happens to have doxygen, which then fails
     set(VCPKG_MESON_CONFIGURE_OPTIONS "-Ddocs=disabled")
+elseif(PORT STREQUAL "qtbase" AND CMAKE_HOST_APPLE)
+    # Otherwise built for both devices and the simulator, unlike everything else
+    set(VCPKG_CMAKE_CONFIGURE_OPTIONS "-DQT_APPLE_SDK=iphoneos")
 endif()
 
 # Cross-compiling from a host without Xcode: the caller provides a toolchain
