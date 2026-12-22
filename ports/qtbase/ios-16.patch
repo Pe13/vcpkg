@@ -1,0 +1,195 @@
+Support iOS 16
+
+Qt 6.12 requires iOS 18 and uses some newer API without checking for it. Most
+important is os_sync_wait_on_address(), which is what QMutex, QSemaphore and
+QLatch wait with. It is weakly linked, so on older systems the app crashes with a
+call to a null pointer. The non-futex code of Qt does not help, because it needs
+sem_init(), which iOS does not implement.
+
+These are all the uses that clang reports with -Wunguarded-availability-new for a
+deployment target of iOS 16.0, except for the calendar permission plugin, which
+an app has to request explicitly. rollAngle is hidden from clang by a protocol.
+Check the warnings again when updating Qt. The patch can go once iOS 18 is the
+minimum.
+
+--- a/src/corelib/thread/qfutex_mac_p.h
++++ b/src/corelib/thread/qfutex_mac_p.h
+@@ -21,6 +21,7 @@
+ #include <private/qglobal_p.h>
+ 
+ #include <os/os_sync_wait_on_address.h>
++#include <pthread.h>
+ 
+ #define QT_ALWAYS_USE_FUTEX
+ 
+@@ -30,13 +31,65 @@
+ 
+ constexpr bool futexAvailable() { return true; }
+ 
++#define QT_DARWIN_HAS_OS_SYNC \
++    __builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, watchOS 10.4, visionOS 1.1, *)
++
++// Replacement for os_sync on older systems: threads wait on a condition variable
++// that is chosen by the address. The value is compared with the mutex held, and
++// waking up takes the same mutex after the value has changed, so no wake-up is
++// lost. Addresses can share a condition variable, hence it is always broadcast;
++// callers of futexWait() have to handle spurious wake-ups anyway.
++struct WaitBucket
++{
++    pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
++    pthread_cond_t condition = PTHREAD_COND_INITIALIZER;
++};
++inline WaitBucket waitBuckets[64];
++
++inline WaitBucket &waitBucketFor(const void *address)
++{
++    const quintptr value = quintptr(address) >> 2;
++    return waitBuckets[(value ^ (value >> 6) ^ (value >> 12)) % std::size(waitBuckets)];
++}
++
++template <typename Atomic>
++inline bool fallbackWait(Atomic &futex, typename Atomic::Type expectedValue, QDeadlineTimer timer)
++{
++    WaitBucket &bucket = waitBucketFor(&futex);
++    int r = 0;
++    pthread_mutex_lock(&bucket.mutex);
++    if (futex.loadRelaxed() == expectedValue) {
++        if (timer.isForever()) {
++            pthread_cond_wait(&bucket.condition, &bucket.mutex);
++        } else {
++            const qint64 nsecs = timer.remainingTimeNSecs();
++            const timespec ts = { time_t(nsecs / 1000000000), long(nsecs % 1000000000) };
++            r = pthread_cond_timedwait_relative_np(&bucket.condition, &bucket.mutex, &ts);
++        }
++    }
++    pthread_mutex_unlock(&bucket.mutex);
++    return r != ETIMEDOUT;
++}
++
++inline void fallbackWake(const void *address)
++{
++    WaitBucket &bucket = waitBucketFor(address);
++    pthread_mutex_lock(&bucket.mutex);
++    pthread_cond_broadcast(&bucket.condition);
++    pthread_mutex_unlock(&bucket.mutex);
++}
++
+ template <typename Atomic>
+ inline void futexWait(Atomic &futex, typename Atomic::Type expectedValue)
+ {
+     QtTsan::futexRelease(&futex);
+     static_assert(sizeof(typename Atomic::Type) == 4 || sizeof(typename Atomic::Type) == 8);
+-    os_sync_wait_on_address(&futex, quint64(expectedValue), sizeof(typename Atomic::Type),
+-                            OS_SYNC_WAIT_ON_ADDRESS_NONE);
++    if (QT_DARWIN_HAS_OS_SYNC) {
++        os_sync_wait_on_address(&futex, quint64(expectedValue), sizeof(typename Atomic::Type),
++                                OS_SYNC_WAIT_ON_ADDRESS_NONE);
++    } else {
++        fallbackWait(futex, expectedValue, QDeadlineTimer(QDeadlineTimer::Forever));
++    }
+     QtTsan::futexAcquire(&futex);
+ }
+ 
+@@ -45,28 +98,44 @@
+ {
+     QtTsan::futexRelease(&futex);
+     static_assert(sizeof(typename Atomic::Type) == 4 || sizeof(typename Atomic::Type) == 8);
+-    int r = os_sync_wait_on_address_with_timeout(
+-            &futex, quint64(expectedValue), sizeof(typename Atomic::Type),
+-            OS_SYNC_WAIT_ON_ADDRESS_NONE, OS_CLOCK_MACH_ABSOLUTE_TIME, timer.remainingTimeNSecs());
++    bool notTimedOut;
++    if (QT_DARWIN_HAS_OS_SYNC) {
++        int r = os_sync_wait_on_address_with_timeout(
++                &futex, quint64(expectedValue), sizeof(typename Atomic::Type),
++                OS_SYNC_WAIT_ON_ADDRESS_NONE, OS_CLOCK_MACH_ABSOLUTE_TIME, timer.remainingTimeNSecs());
++        notTimedOut = r >= 0 || errno != ETIMEDOUT;
++    } else {
++        notTimedOut = fallbackWait(futex, expectedValue, timer);
++    }
+     QtTsan::futexAcquire(&futex);
+-    return r >= 0 || errno != ETIMEDOUT;
++    return notTimedOut;
+ }
+ 
+ template <typename Atomic>
+ inline void futexWakeAll(Atomic &futex)
+ {
+     static_assert(sizeof(typename Atomic::Type) == 4 || sizeof(typename Atomic::Type) == 8);
+-    os_sync_wake_by_address_all(&futex, sizeof(typename Atomic::Type),
+-                                OS_SYNC_WAKE_BY_ADDRESS_NONE);
++    if (QT_DARWIN_HAS_OS_SYNC) {
++        os_sync_wake_by_address_all(&futex, sizeof(typename Atomic::Type),
++                                    OS_SYNC_WAKE_BY_ADDRESS_NONE);
++    } else {
++        fallbackWake(&futex);
++    }
+ }
+ 
+ template <typename Atomic>
+ inline void futexWakeOne(Atomic &futex)
+ {
+     static_assert(sizeof(typename Atomic::Type) == 4 || sizeof(typename Atomic::Type) == 8);
+-    os_sync_wake_by_address_any(&futex, sizeof(typename Atomic::Type),
+-                                OS_SYNC_WAKE_BY_ADDRESS_NONE);
++    if (QT_DARWIN_HAS_OS_SYNC) {
++        os_sync_wake_by_address_any(&futex, sizeof(typename Atomic::Type),
++                                    OS_SYNC_WAKE_BY_ADDRESS_NONE);
++    } else {
++        fallbackWake(&futex);
++    }
+ }
++
++#undef QT_DARWIN_HAS_OS_SYNC
+ } //namespace QtDarwinFutex
+ 
+ namespace QtFutex = QtDarwinFutex;
+--- a/src/plugins/platforms/ios/qiosscreen.mm
++++ b/src/plugins/platforms/ios/qiosscreen.mm
+@@ -208,8 +208,12 @@
+ 
+                 UIView *view = platformWindow->view();
+ 
+-                if (!view.layer.wantsExtendedDynamicRangeContent)
++                if (@available(iOS 17.0, *)) {
++                    if (!view.layer.wantsExtendedDynamicRangeContent)
++                        continue;
++                } else {
+                     continue;
++                }
+ 
+                 [view setNeedsDisplay];
+             }
+--- a/src/plugins/platforms/ios/quiaccessibilityelement.mm
++++ b/src/plugins/platforms/ios/quiaccessibilityelement.mm
+@@ -182,7 +182,10 @@
+     } else if (accessibleRole == QAccessible::CheckBox
+                || accessibleRole == QAccessible::RadioButton
+                || accessibleRole == QAccessible::Switch) {
+-        traits |= UIAccessibilityTraitToggleButton;
++        if (@available(iOS 17.0, *))
++            traits |= UIAccessibilityTraitToggleButton;
++        else
++            traits |= UIAccessibilityTraitButton;
+     } else if (accessibleRole == QAccessible::EditableText) {
+         static auto defaultTextFieldTraits = []{
+             auto *textField = [[[UITextField alloc] initWithFrame:CGRectZero] autorelease];
+--- a/src/plugins/platforms/ios/quiview.mm
++++ b/src/plugins/platforms/ios/quiview.mm
+@@ -670,11 +670,15 @@
+     qreal xTilt = qBound(-60.0, altitudeAngleDegrees * azimuth.dx, 60.0);
+     qreal yTilt = qBound(-60.0, altitudeAngleDegrees * azimuth.dy, 60.0);
+ 
+-    auto zOffset = qt_objc_cast<UIHoverGestureRecognizer*>(sender).zOffset;
++    CGFloat zOffset = 0;
++    if (@available(iOS 16.1, *))
++        zOffset = qt_objc_cast<UIHoverGestureRecognizer*>(sender).zOffset;
+     auto pressure = [self pressureForTouch:qt_objc_cast<UITouch*>(sender)];
+ 
+     // Apple Pencil models that don’t support barrel-roll angle data will return 0
+-    auto rotation = -qRadiansToDegrees(sender.rollAngle);
++    CGFloat rotation = 0;
++    if (@available(iOS 17.5, *))
++        rotation = -qRadiansToDegrees(sender.rollAngle);
+ 
+     // Apple Pencils do not have the concept of tangential pressure, which
+     // is commonly found on Wacom tablet pens with a dedicated finger wheel.
