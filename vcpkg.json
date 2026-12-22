@@ -26,39 +26,111 @@
           "name": "qtbase",
           "features": [
             "shared-mime-info"
-          ]      
+          ],
+          "platform": "!ios"
+        },
+        {
+          "name": "qtbase",
+          "$comment": "The default features minus dbus and sql-psql, which make no sense in an iOS app, plus OpenGL ES",
+          "default-features": false,
+          "features": [
+            "appstore-compliant",
+            "async-io",
+            "brotli",
+            "concurrent",
+            "dnslookup",
+            "doubleconversion",
+            "freetype",
+            "gles3",
+            "gui",
+            "harfbuzz",
+            "icu",
+            "jpeg",
+            "network",
+            "opengl",
+            "pcre2",
+            "png",
+            "securetransport",
+            "sql",
+            "sql-sqlite",
+            "testlib",
+            "thread",
+            "widgets",
+            "zstd"
+          ],
+          "platform": "ios"
         },
         "qtdeclarative",
         {
           "name": "qtmultimedia",
+          "$comment": "Only used by the QML UI, which is not built for iOS",
           "features": [
             "qml"
-          ]      
+          ],
+          "platform": "!ios"
         },
-        "qtapplicationmanager",
+        {
+          "name": "qtapplicationmanager",
+          "platform": "!ios"
+        },
         "qtsvg",
         "qttranslations",
-        "qtkeychain-qt6"
+        {
+          "name": "qtkeychain-qt6",
+          "platform": "!ios"
+        }
       ]
     }
   },
   "dependencies": [
-    "7zip",
+    {
+      "name": "7zip",
+      "platform": "!ios"
+    },
     "ableton-link",
-    "benchmark",
-    "bit7z",
+    {
+      "name": "benchmark",
+      "platform": "!ios"
+    },
+    {
+      "name": "bit7z",
+      "platform": "!ios"
+    },
     "chromaprint",
-    "fdk-aac",
+    {
+      "name": "fdk-aac",
+      "$comment": "Mixxx loads it as a shared library at runtime, which is not useful in a static iOS build",
+      "platform": "!ios"
+    },
     {
       "name": "ffmpeg",
       "features": [
         "fedora-ffmpeg-free-safe",
         "ffmpeg"
-      ]      
+      ],
+      "platform": "!ios"
+    },
+    {
+      "name": "ffmpeg",
+      "$comment": "Libraries only, iOS apps cannot start other executables",
+      "default-features": false,
+      "features": [
+        "avcodec",
+        "avformat",
+        "swresample"
+      ],
+      "platform": "ios"
     },
     "fftw3",
-    "gtest",
-    "hidapi",
+    {
+      "name": "gtest",
+      "platform": "!ios"
+    },
+    {
+      "name": "hidapi",
+      "$comment": "iOS has no public API for HID devices",
+      "platform": "!ios"
+    },
     {
       "name": "hss1394",
       "platform": "windows | osx"
@@ -75,12 +147,19 @@
       "name": "libmad",
       "platform": "!osx & !ios"
     },
-    "liblo",
+    {
+      "name": "liblo",
+      "platform": "!ios"
+    },
     "libmodplug",
     "libogg",
     "libopusenc",
     "libsndfile",
-    "libusb",
+    {
+      "name": "libusb",
+      "$comment": "iOS has no public API for USB devices",
+      "platform": "!ios"
+    },
     "libvorbis",    
     "lilv",
     "mp3lame",
@@ -89,7 +168,13 @@
     "opusfile",
     {
       "name": "portaudio",
-      "features": ["asio"]
+      "features": ["asio"],
+      "platform": "!ios"
+    },
+    {
+      "name": "portaudio",
+      "default-features": false,
+      "platform": "ios"
     },
     {
       "name": "pipewire",
