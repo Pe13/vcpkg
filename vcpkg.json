@@ -60,6 +60,30 @@
           ],
           "platform": "ios"
         },
+        {
+          "name": "qtbase",
+          "$comment": "The build machine only needs the tools",
+          "host": true,
+          "default-features": false,
+          "platform": "ios"
+        },
+        {
+          "name": "qttools",
+          "host": true,
+          "default-features": false,
+          "features": [
+            "linguist"
+          ],
+          "platform": "ios"
+        },
+        {
+          "name": "qttools",
+          "default-features": false,
+          "features": [
+            "linguist"
+          ],
+          "platform": "ios"
+        },
         "qtdeclarative",
         {
           "name": "qtmultimedia",
