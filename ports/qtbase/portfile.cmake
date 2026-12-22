@@ -40,6 +40,10 @@ if(VCPKG_TARGET_IS_ANDROID)
     list(APPEND ${PORT}_PATCHES gradle-sdk-root.patch)
 endif()
 
+if(VCPKG_TARGET_IS_IOS)
+    list(APPEND ${PORT}_PATCHES ios-entrypoint-headers.patch)
+endif()
+
 if("shared-mime-info" IN_LIST FEATURES)
     list(APPEND ${PORT}_PATCHES use-shared-mime-info.patch)
 endif()
